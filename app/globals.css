@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
+}
+
+:root {
+  /* Logo Color Harmony: Crisp White (#FEFEFE), Ink Black (#030303/#18181B), Calligraphy Gold (#CD9C1D) */
+  --bg-canvas: #fdfcf9;
+  --bg-surface: #ffffff;
+  --bg-muted: #f6f3eb;
+  --border-subtle: #e7dfc8;
+  --ink-primary: #09090b;
+  --ink-secondary: #52525b;
+  --accent-primary: #09090b;
+  --accent-gold: #cd9c1d;
+  --accent-semantic: #15803d;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+[role="button"] {
+  border-radius: 5px !important;
+}
