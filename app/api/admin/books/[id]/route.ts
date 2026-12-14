@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { logSupabaseAdminActivity, requireSupabaseAdmin } from "@/lib/supabase/auth-server";
 import { mapBookRow } from "@/lib/services/supabase-mappers";
 import { handleAdminApiError } from "@/lib/server/api-response";
+import { deleteCloudinaryImagesByUrls } from "@/lib/cloudinary/server";
 import { InventoryLogType } from "@/lib/types";
 
 export async function PATCH(
@@ -59,6 +60,7 @@ export async function PATCH(
       ...(body.pages !== undefined && { pages: Math.max(0, Math.floor(Number(body.pages))) }),
       ...(body.isbn !== undefined && { isbn: String(body.isbn).trim() }),
       ...(body.sku !== undefined && { sku: String(body.sku).trim() }),
+      ...(body.dimensions !== undefined && { dimensions: String(body.dimensions).trim() }),
       ...(body.coverImage !== undefined && { cover_image: String(body.coverImage).trim() }),
       ...(body.description !== undefined && { description: String(body.description).trim() }),
       ...(body.featured !== undefined && { featured: Boolean(body.featured) }),
@@ -133,26 +135,35 @@ export async function DELETE(
     const { id } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data } = await supabase.from("books").select("title").eq("id", id).maybeSingle();
+    const { data } = await supabase
+      .from("books")
+      .select("title, cover_image, gallery")
+      .eq("id", id)
+      .maybeSingle();
     if (!data) {
       return NextResponse.json({ error: "Book not found." }, { status: 404 });
     }
 
-    await supabase
-      .from("books")
-      .update({ active: false, updated_at: new Date().toISOString() })
-      .eq("id", id);
+    const { error: deleteError } = await supabase.from("books").delete().eq("id", id);
+    if (deleteError) {
+      return NextResponse.json({ error: deleteError.message }, { status: 400 });
+    }
+
+    await deleteCloudinaryImagesByUrls([
+      data.cover_image,
+      ...(Array.isArray(data.gallery) ? data.gallery : []),
+    ]);
 
     await logSupabaseAdminActivity({
-      action: "ARCHIVE_BOOK",
+      action: "DELETE_BOOK",
       targetType: "book",
       targetId: id,
-      summary: `Archived book "${data.title}"`,
+      summary: `Deleted book "${data.title}"`,
       performedBy: admin.email,
     });
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    return handleAdminApiError(error, "Failed to archive book.");
+    return handleAdminApiError(error, "Failed to delete book.");
   }
 }

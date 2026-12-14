@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
     const trackingNumbers = (data ?? []).map(mapTrackingRow);
 
-    return NextResponse.json({ trackingNumbers });
+    return NextResponse.json({ items: trackingNumbers });
   } catch (error) {
     return handleAdminApiError(error, "Failed to fetch tracking numbers.");
   }

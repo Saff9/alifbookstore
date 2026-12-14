@@ -70,8 +70,24 @@ export default function ContactPage() {
                 href="https://www.facebook.com/share/1Bd5kxAAeB/"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Facebook"
+                aria-label="Facebook Page 1"
                 title="Facebook"
+                className="w-9 h-9 inline-flex items-center justify-center hover:scale-105 transition"
+              >
+                <Image
+                  src="/icons/facebook.png"
+                  alt="Facebook"
+                  width={36}
+                  height={36}
+                  className="w-9 h-9 object-contain"
+                />
+              </a>
+              <a
+                href="https://www.facebook.com/share/1EB74rsCof/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Page 2"
+                title="Facebook (Page 2)"
                 className="w-9 h-9 inline-flex items-center justify-center hover:scale-105 transition"
               >
                 <Image

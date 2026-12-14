@@ -6,38 +6,65 @@ import { bookDocToRow, mapBookRow } from "@/lib/services/supabase-mappers";
 import { handleAdminApiError } from "@/lib/server/api-response";
 import { BookDocument } from "@/lib/types";
 
+const DAILY_BOOK_ENTRY_LIMIT = 15;
+
+function getUtcDayStartIso(): string {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  return start.toISOString();
+}
+
 export async function GET(req: NextRequest) {
   try {
     await requireSupabaseAdmin(req);
     const supabase = getSupabaseAdmin();
 
     const { searchParams } = new URL(req.url);
-    const q = searchParams.get("q")?.trim().toLowerCase() || "";
+    const q = searchParams.get("q")?.trim() || "";
     const category = searchParams.get("category")?.trim() || "";
     const status = searchParams.get("status")?.trim() || "all";
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const limit = Math.min(50, Math.max(1, Number(searchParams.get("limit")) || 20));
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("books")
-      .select("*")
+      .select("*", { count: "exact" })
       .order("created_at", { ascending: false });
-    if (error) throw error;
 
-    let books = (data || []).map(mapBookRow);
-
-    if (status === "active") books = books.filter((b) => b.active);
-    if (status === "archived") books = books.filter((b) => !b.active);
-    if (category && category !== "All") books = books.filter((b) => b.category === category);
+    if (status === "active") query = query.eq("active", true);
+    if (status === "archived") query = query.eq("active", false);
+    if (category && category !== "All") query = query.eq("category", category);
     if (q) {
-      books = books.filter(
-        (b) =>
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          (b.isbn || "").toLowerCase().includes(q) ||
-          (b.sku || "").toLowerCase().includes(q)
-      );
+      const safe = q.replace(/[%_,]/g, "");
+      if (safe) {
+        query = query.or(
+          `title.ilike.%${safe}%,author.ilike.%${safe}%,isbn.ilike.%${safe}%,sku.ilike.%${safe}%`
+        );
+      }
     }
 
-    return NextResponse.json({ items: books, total: books.length });
+    const [{ data, error, count }, { count: todayCount }] = await Promise.all([
+      query.range(from, to),
+      supabase
+        .from("books")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", getUtcDayStartIso()),
+    ]);
+    if (error) throw error;
+
+    const total = count ?? 0;
+    const books = (data || []).map(mapBookRow);
+
+    return NextResponse.json({
+      items: books,
+      total,
+      page,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      createdToday: todayCount ?? 0,
+      dailyLimit: DAILY_BOOK_ENTRY_LIMIT,
+    });
   } catch (error) {
     return handleAdminApiError(error, "Failed to load books.");
   }
@@ -47,6 +74,24 @@ export async function POST(req: NextRequest) {
   try {
     const admin = await requireSupabaseAdmin(req);
     const supabase = getSupabaseAdmin();
+
+    const { count: todayCount, error: countError } = await supabase
+      .from("books")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", getUtcDayStartIso());
+    if (countError) throw countError;
+
+    if ((todayCount ?? 0) >= DAILY_BOOK_ENTRY_LIMIT) {
+      return NextResponse.json(
+        {
+          error: `Daily limit reached: maximum ${DAILY_BOOK_ENTRY_LIMIT} books can be added per day.`,
+          createdToday: todayCount,
+          dailyLimit: DAILY_BOOK_ENTRY_LIMIT,
+        },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
 
     const title = String(body.title || "").trim();
@@ -97,9 +142,7 @@ export async function POST(req: NextRequest) {
       newArrival: body.newArrival !== undefined ? Boolean(body.newArrival) : true,
       dealOfTheDay: Boolean(body.dealOfTheDay),
       active: body.active !== undefined ? Boolean(body.active) : true,
-      coverImage:
-        String(body.coverImage || "").trim() ||
-        "/assets/aistudio/IMG-20261204-WA0030_2dc95768.jpg",
+      coverImage: String(body.coverImage || "").trim(),
       gallery: Array.isArray(body.gallery) ? body.gallery : [],
       description: String(body.description || "").trim(),
       highlights: Array.isArray(body.highlights) ? body.highlights : [],

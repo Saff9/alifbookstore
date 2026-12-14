@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
-import Image from "next/image";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   Plus,
   Search,
@@ -10,10 +9,12 @@ import {
   CheckCircle2,
   Upload,
   Package,
+  Trash2,
   X,
 } from "lucide-react";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/AdminAuthProvider";
 import AdminShell from "@/components/admin/AdminShell";
+import BookCover from "@/components/BookCover";
 import { BookDocument, CategoryDocument } from "@/lib/types";
 import { formatINR } from "@/lib/books";
 
@@ -32,7 +33,8 @@ const EMPTY_BOOK = {
   language: "English",
   binding: "Hardcover",
   pages: 250,
-  coverImage: "/assets/aistudio/IMG-20261204-WA0030_2dc95768.jpg",
+  dimensions: "",
+  coverImage: "",
   description: "",
   featured: false,
   bestseller: false,
@@ -49,6 +51,11 @@ function BooksContent() {
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [createdToday, setCreatedToday] = useState(0);
+  const [dailyLimit, setDailyLimit] = useState(15);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,45 +67,58 @@ function BooksContent() {
   const [stockValue, setStockValue] = useState(0);
   const [stockLogType, setStockLogType] = useState<"new_stock" | "stock_adjustment" | "damaged_removed">("new_stock");
   const [stockNote, setStockNote] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<BookDocument | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const showNotice = useCallback((type: "success" | "error", text: string) => {
+    setNotice({ type, text });
+    window.setTimeout(() => {
+      setNotice((prev) => (prev?.text === text ? null : prev));
+    }, 3500);
+  }, []);
 
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "20",
+        status: statusFilter,
+        category: catFilter,
+      });
+      if (query.trim()) params.set("q", query.trim());
+
       const [bRes, cRes] = await Promise.all([
-        adminFetch<{ items: BookDocument[] }>("/api/admin/books"),
+        adminFetch<{
+          items: BookDocument[];
+          total: number;
+          page: number;
+          totalPages: number;
+          createdToday?: number;
+          dailyLimit?: number;
+        }>(`/api/admin/books?${params.toString()}`),
         adminFetch<{ items: CategoryDocument[] }>("/api/admin/categories"),
       ]);
-      setBooks(bRes.items);
-      setCategories(cRes.items);
+      setBooks(bRes.items ?? []);
+      setTotal(bRes.total ?? 0);
+      setTotalPages(bRes.totalPages ?? 1);
+      setCreatedToday(bRes.createdToday ?? 0);
+      setDailyLimit(bRes.dailyLimit ?? 15);
+      setCategories(cRes.items ?? []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load books.");
     } finally {
       setLoading(false);
     }
-  }, [adminFetch, user]);
+  }, [adminFetch, user, page, query, catFilter, statusFilter]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return books.filter((b) => {
-      if (statusFilter === "active" && !b.active) return false;
-      if (statusFilter === "archived" && b.active) return false;
-      if (catFilter !== "All" && b.category !== catFilter) return false;
-      if (q) {
-        return (
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          (b.isbn || "").toLowerCase().includes(q) ||
-          (b.sku || "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [books, query, catFilter, statusFilter]);
+  const filtered = books;
 
   const openCreate = () => {
     setEditingId(null);
@@ -126,6 +146,7 @@ function BooksContent() {
       language: b.language || "English",
       binding: b.binding || "Hardcover",
       pages: b.pages || 0,
+      dimensions: b.dimensions || "",
       coverImage: b.coverImage,
       description: b.description || "",
       featured: Boolean(b.featured),
@@ -148,8 +169,9 @@ function BooksContent() {
         body: fd,
       });
       setForm((prev) => ({ ...prev, coverImage: res.url }));
+      showNotice("success", "Cover image uploaded.");
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Image upload failed.");
+      showNotice("error", err instanceof Error ? err.message : "Image upload failed.");
     } finally {
       setUploadingImage(false);
     }
@@ -160,20 +182,25 @@ function BooksContent() {
     setSaving(true);
     try {
       if (editingId) {
-        await adminFetch(`/api/admin/books/${editingId}`, {
+        const res = await adminFetch<{ book: BookDocument }>(`/api/admin/books/${editingId}`, {
           method: "PATCH",
           body: JSON.stringify(form),
         });
+        setBooks((prev) => prev.map((item) => (item.id === editingId ? res.book : item)));
+        showNotice("success", `Updated "${res.book.title}".`);
       } else {
-        await adminFetch("/api/admin/books", {
+        const res = await adminFetch<{ book: BookDocument }>("/api/admin/books", {
           method: "POST",
           body: JSON.stringify(form),
         });
+        setBooks((prev) => [res.book, ...prev].slice(0, 20));
+        setTotal((t) => t + 1);
+        setCreatedToday((c) => c + 1);
+        showNotice("success", `Added "${res.book.title}".`);
       }
       setModalOpen(false);
-      await load();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to save book.");
+      showNotice("error", err instanceof Error ? err.message : "Failed to save book.");
     } finally {
       setSaving(false);
     }
@@ -181,13 +208,40 @@ function BooksContent() {
 
   const handleToggleActive = async (b: BookDocument) => {
     try {
-      await adminFetch(`/api/admin/books/${b.id}`, {
+      const res = await adminFetch<{ book: BookDocument }>(`/api/admin/books/${b.id}`, {
         method: "PATCH",
         body: JSON.stringify({ active: !b.active }),
       });
-      await load();
+      setBooks((prev) => prev.map((item) => (item.id === b.id ? res.book : item)));
+      showNotice(
+        "success",
+        res.book.active ? `Activated "${b.title}".` : `Archived "${b.title}".`
+      );
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to update status.");
+      showNotice("error", err instanceof Error ? err.message : "Failed to update status.");
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    try {
+      await adminFetch(`/api/admin/books/${target.id}`, {
+        method: "DELETE",
+      });
+      const remaining = books.filter((item) => item.id !== target.id);
+      setBooks(remaining);
+      setTotal((t) => Math.max(0, t - 1));
+      setDeleteTarget(null);
+      showNotice("success", `Deleted "${target.title}".`);
+      if (remaining.length === 0 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      }
+    } catch (err: unknown) {
+      showNotice("error", err instanceof Error ? err.message : "Failed to delete book.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -196,7 +250,7 @@ function BooksContent() {
     if (!stockModalBook) return;
     setSaving(true);
     try {
-      await adminFetch(`/api/admin/books/${stockModalBook.id}`, {
+      const res = await adminFetch<{ book: BookDocument }>(`/api/admin/books/${stockModalBook.id}`, {
         method: "PATCH",
         body: JSON.stringify({
           stockQuantity: stockValue,
@@ -204,10 +258,11 @@ function BooksContent() {
           stockNote: stockNote || "Admin stock adjustment",
         }),
       });
+      setBooks((prev) => prev.map((item) => (item.id === stockModalBook.id ? res.book : item)));
       setStockModalBook(null);
-      await load();
+      showNotice("success", `Updated stock for "${res.book.title}".`);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to update stock.");
+      showNotice("error", err instanceof Error ? err.message : "Failed to update stock.");
     } finally {
       setSaving(false);
     }
@@ -219,18 +274,50 @@ function BooksContent() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-zinc-900">Books &amp; Inventory</h1>
           <p className="text-xs text-zinc-500">
-            {books.length} books total · Supports daily catalogue updates &amp; stock tracking
+            {total} books total · Added today:{" "}
+            <span
+              className={
+                createdToday >= dailyLimit ? "font-bold text-rose-700" : "font-semibold text-zinc-700"
+              }
+            >
+              {createdToday} / {dailyLimit}
+            </span>
           </p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold cursor-pointer"
+          disabled={createdToday >= dailyLimit}
+          title={
+            createdToday >= dailyLimit
+              ? `Daily limit of ${dailyLimit} books reached`
+              : "Add a new book"
+          }
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[5px] bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed transition"
         >
           <Plus className="w-4 h-4" />
-          <span>Add New Book</span>
+          <span>{createdToday >= dailyLimit ? "Daily Limit Reached" : "Add New Book"}</span>
         </button>
       </div>
+
+      {notice && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-[5px] border text-xs font-semibold ${
+            notice.type === "success"
+              ? "bg-[#F6F3EB] border-[#CD9C1D] text-zinc-900"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="p-1 hover:bg-black/5 rounded-[5px] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
@@ -246,13 +333,19 @@ function BooksContent() {
             type="text"
             placeholder="Search title, author, ISBN, SKU..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs sm:text-sm"
           />
         </div>
         <select
           value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
+          onChange={(e) => {
+            setCatFilter(e.target.value);
+            setPage(1);
+          }}
           className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold"
         >
           <option value="All">All Categories</option>
@@ -264,7 +357,10 @@ function BooksContent() {
         </select>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold"
         >
           <option value="all">All Status</option>
@@ -302,10 +398,11 @@ function BooksContent() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <div className="relative w-10 h-12 rounded-lg overflow-hidden bg-zinc-100 shrink-0 border border-zinc-200">
-                            <Image
-                              src={b.coverImage}
-                              alt={b.title}
-                              fill
+                            <BookCover
+                              title={b.title}
+                              author={b.author}
+                              coverUrl={b.coverImage}
+                              sizes="40px"
                               className="object-cover"
                             />
                           </div>
@@ -386,6 +483,15 @@ function BooksContent() {
                             </>
                           )}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(b)}
+                          title="Delete book"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] border border-rose-200 bg-white hover:bg-rose-600 hover:text-white hover:border-rose-600 text-rose-700 font-semibold transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -395,6 +501,32 @@ function BooksContent() {
           </div>
         )}
       </div>
+
+      {total > 0 && (
+        <div className="flex items-center justify-between text-xs text-zinc-600 pt-1">
+          <span>
+            Showing page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total} books)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add/Edit Book Modal */}
       {modalOpen && (
@@ -453,8 +585,9 @@ function BooksContent() {
                     type="number"
                     required
                     min={1}
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                    value={form.price || ""}
+                    placeholder="e.g. 350"
+                    onChange={(e) => setForm({ ...form, price: Number(e.target.value) || 0 })}
                     className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                   />
                 </div>
@@ -463,8 +596,9 @@ function BooksContent() {
                   <input
                     type="number"
                     min={0}
-                    value={form.mrp}
-                    onChange={(e) => setForm({ ...form, mrp: Number(e.target.value) })}
+                    value={form.mrp || ""}
+                    placeholder="e.g. 500"
+                    onChange={(e) => setForm({ ...form, mrp: Number(e.target.value) || 0 })}
                     className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                   />
                 </div>
@@ -510,11 +644,41 @@ function BooksContent() {
                     <option value="Boxed Set">Boxed Set</option>
                   </select>
                 </div>
+                <div>
+                  <label className="font-semibold text-zinc-700 block mb-1">No. of Pages</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.pages || ""}
+                    onChange={(e) => setForm({ ...form, pages: Number(e.target.value) || 0 })}
+                    placeholder="250"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-zinc-700 block mb-1">Size / Dimensions</label>
+                  <input
+                    value={form.dimensions}
+                    onChange={(e) => setForm({ ...form, dimensions: e.target.value })}
+                    placeholder="e.g. 14 x 21 cm"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-zinc-700 block mb-1">Publisher</label>
+                  <input
+                    value={form.publisher}
+                    onChange={(e) => setForm({ ...form, publisher: e.target.value })}
+                    placeholder="e.g. Darussalam"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label className="font-semibold text-zinc-700 block mb-1">Cover Image</label>
                   <div className="flex items-center gap-3">
                     <input
                       value={form.coverImage}
+                      placeholder="Optional: upload cover or leave blank for auto cover"
                       onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
                       className="flex-1 px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                     />
@@ -658,6 +822,50 @@ function BooksContent() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[5px] border border-[#E7DFC8] max-w-md w-full overflow-hidden shadow-2xl">
+            <div className="bg-[#18181B] px-5 py-3.5 flex items-center justify-between border-b-2 border-[#CD9C1D]">
+              <h2 className="text-sm font-bold text-white">Delete Book</h2>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
+                Are you sure you want to permanently delete{" "}
+                <span className="font-bold text-zinc-950">&ldquo;{deleteTarget.title}&rdquo;</span>?
+                This will remove the book and its uploaded Cloudinary images.
+              </p>
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-[5px] border border-zinc-300 bg-white hover:bg-zinc-100 text-xs font-semibold text-zinc-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={confirmDelete}
+                  className="px-4 py-2 rounded-[5px] bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {deleting ? "Deleting..." : "Delete Permanently"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

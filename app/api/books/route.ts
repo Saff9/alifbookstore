@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { mapBookRow } from "@/lib/services/supabase-mappers";
 import { BOOKS } from "@/lib/books";
-import { bookToBookDocument } from "@/lib/store-helpers";
+import { bookToBookDocument, matchesBookSearchQuery } from "@/lib/store-helpers";
 import { BookDocument } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
@@ -37,15 +37,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (q) {
-      allBooks = allBooks.filter(
-        (b) =>
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          (b.publisher || "").toLowerCase().includes(q) ||
-          b.category.toLowerCase().includes(q) ||
-          (b.isbn || "").toLowerCase().includes(q) ||
-          (b.sku || "").toLowerCase().includes(q)
-      );
+      allBooks = allBooks.filter((b) => matchesBookSearchQuery(b, q));
     }
 
     if (sort === "price-asc") {
@@ -66,14 +58,21 @@ export async function GET(req: NextRequest) {
     const start = (safePage - 1) * limit;
     const items = allBooks.slice(start, start + limit);
 
-    return NextResponse.json({
-      items,
-      total,
-      page: safePage,
-      limit,
-      totalPages,
-      source,
-    });
+    return NextResponse.json(
+      {
+        items,
+        total,
+        page: safePage,
+        limit,
+        totalPages,
+        source,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      }
+    );
   } catch (error) {
     console.error("GET /api/books error:", error);
     return NextResponse.json({ error: "Failed to load books." }, { status: 500 });

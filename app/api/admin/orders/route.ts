@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ orders });
+    return NextResponse.json({ items: orders });
   } catch (error) {
     return handleAdminApiError(error, "Failed to load orders.");
   }

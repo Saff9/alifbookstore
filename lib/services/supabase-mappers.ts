@@ -116,7 +116,7 @@ export function mapSettingsRow(r: any): StoreSettingsDocument {
     address: r.address ?? DEFAULT_STORE_SETTINGS.address,
     upiId: r.upi_id ?? DEFAULT_STORE_SETTINGS.upiId,
     upiPayeeName: r.upi_payee_name ?? DEFAULT_STORE_SETTINGS.upiPayeeName,
-    upiQrImageUrl: r.upi_qr_image_url ?? DEFAULT_STORE_SETTINGS.upiQrImageUrl,
+    upiQrImageUrl: r.upi_qr_image_url || DEFAULT_STORE_SETTINGS.upiQrImageUrl,
     shippingFee: Number(r.shipping_fee ?? DEFAULT_STORE_SETTINGS.shippingFee),
     freeShippingThreshold: Number(
       r.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.freeShippingThreshold

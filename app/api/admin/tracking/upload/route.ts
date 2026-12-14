@@ -17,13 +17,13 @@ export async function POST(req: NextRequest) {
         ? body.csvText.split(/[\r\n,;]+/)
         : [];
 
+    const tokens = rawNumbers
+      .map((item) => String(item).trim().toUpperCase())
+      .filter(Boolean);
     const cleaned = Array.from(
-      new Set(
-        rawNumbers
-          .map((item) => String(item).trim().toUpperCase())
-          .filter((item) => /^[A-Z0-9-]{8,25}$/.test(item))
-      )
+      new Set(tokens.filter((item) => /^[A-Z0-9-]{8,25}$/.test(item)))
     );
+    const invalidCount = tokens.filter((item) => !/^[A-Z0-9-]{8,25}$/.test(item)).length;
 
     if (cleaned.length === 0) {
       return NextResponse.json(
@@ -85,8 +85,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      insertedCount: toInsert.length,
+      added: toInsert.length,
       skippedDuplicates,
+      invalidCount,
     });
   } catch (error) {
     return handleAdminApiError(error, "Failed to upload tracking numbers.");

@@ -5,6 +5,12 @@ import "@fortawesome/fontawesome-svg-core/styles.css";
 import "./globals.css";
 import { StoreProvider } from "@/components/StoreProvider";
 import SiteShell from "@/components/SiteShell";
+import {
+  SITE_URL,
+  STORE_IDENTITY,
+  STORE_KEYWORDS,
+  buildOrganizationAndWebsiteJsonLd,
+} from "@/lib/seo";
 
 config.autoAddCss = false;
 
@@ -27,16 +33,47 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Alif Bookstore | Classical & Contemporary Islamic Books",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Alif Bookstore | Islamic Books Online in Roman, Urdu & English",
+    template: "%s | Alif Bookstore",
+  },
   description:
-    "Authentic Islamic books in Roman, Urdu, and English from Achabal, Anantnag, carefully packed and delivered across India.",
+    "Buy authentic Islamic books online at Alif Bookstore (alifbookstore.in). Explore Quran, Tafsir, Hadith, Seerah, Fiqh, Roman Urdu, Urdu, and English books delivered across India.",
+  keywords: STORE_KEYWORDS,
+  authors: [{ name: STORE_IDENTITY.ownerName }],
+  creator: STORE_IDENTITY.name,
+  publisher: STORE_IDENTITY.name,
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   icons: {
     icon: "/logo.svg",
   },
   openGraph: {
-    title: "Alif Bookstore | Classical & Contemporary Islamic Books",
+    type: "website",
+    locale: "en_IN",
+    url: SITE_URL,
+    siteName: STORE_IDENTITY.name,
+    title: "Alif Bookstore | Islamic Books Online in Roman, Urdu & English",
     description:
-      "Authentic Islamic books in Roman, Urdu, and English from Achabal, Anantnag, carefully packed and delivered across India.",
+      "Buy authentic Islamic books online at Alif Bookstore (alifbookstore.in). Explore Quran, Tafsir, Hadith, Seerah, Fiqh, Roman Urdu, Urdu, and English books delivered across India.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Alif Bookstore | Islamic Books Online in Roman, Urdu & English",
+    description:
+      "Buy authentic Islamic books online at Alif Bookstore (alifbookstore.in). Explore Quran, Tafsir, Hadith, Seerah, Fiqh, Roman Urdu, Urdu, and English books delivered across India.",
   },
 };
 
@@ -45,9 +82,20 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const jsonLd = buildOrganizationAndWebsiteJsonLd();
   return (
     <html lang="en" className={`${plusJakarta.variable} ${playfair.variable} ${inter.variable}`}>
+      <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://www.darussalam.co.in" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://www.darussalam.co.in" />
+      </head>
       <body className="antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <StoreProvider>
           <SiteShell>{children}</SiteShell>
         </StoreProvider>

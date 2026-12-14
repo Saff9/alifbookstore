@@ -44,8 +44,33 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await req.json();
 
-    const notes = typeof body.notes === "string" ? body.notes.trim() : undefined;
-    if (notes === undefined) {
+    const now = new Date().toISOString();
+    const updates: Record<string, unknown> = { updated_at: now };
+
+    if (typeof body.notes === "string") {
+      updates.notes = body.notes.trim();
+    }
+    if (typeof body.trackingNumber === "string" && body.trackingNumber.trim()) {
+      updates.tracking_number = body.trackingNumber.trim().toUpperCase();
+      updates.tracking_assigned_at = now;
+      updates.order_status = "Dispatched";
+      updates.dispatched_at = now;
+    }
+    if (
+      body.orderStatus === "Processing" ||
+      body.orderStatus === "Dispatched" ||
+      body.orderStatus === "Delivered"
+    ) {
+      updates.order_status = body.orderStatus;
+      if (body.orderStatus === "Dispatched") {
+        updates.dispatched_at = now;
+      }
+      if (body.orderStatus === "Delivered") {
+        updates.delivered_at = now;
+      }
+    }
+
+    if (Object.keys(updates).length === 1) {
       return NextResponse.json(
         { error: "No supported fields provided." },
         { status: 400 }
@@ -55,10 +80,7 @@ export async function PATCH(
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("orders")
-      .update({
-        notes,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updates)
       .eq("id", id)
       .select("*")
       .maybeSingle();
@@ -71,10 +93,10 @@ export async function PATCH(
     }
 
     await logSupabaseAdminActivity({
-      action: "ORDER_NOTE_UPDATED",
+      action: "ORDER_UPDATED",
       targetType: "order",
       targetId: id,
-      summary: `Updated notes on order ${data.order_number || id}.`,
+      summary: `Updated order ${data.order_number || id}.`,
       performedBy: admin.email,
     });
 

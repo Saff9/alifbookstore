@@ -6,10 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   BookOpen,
-  FolderTree,
-  ShoppingBag,
-  Truck,
-  ClipboardList,
   Settings,
   LogOut,
   ExternalLink,
@@ -21,11 +17,7 @@ import { useAdminAuth } from "./AdminAuthProvider";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
-  { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { href: "/admin/books", label: "Books & Stock", icon: BookOpen },
-  { href: "/admin/categories", label: "Categories", icon: FolderTree },
-  { href: "/admin/tracking", label: "India Post Tracking", icon: Truck },
-  { href: "/admin/inventory", label: "Inventory Logs", icon: ClipboardList },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

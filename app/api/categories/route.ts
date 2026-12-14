@@ -13,10 +13,17 @@ export async function GET() {
         .select("*")
         .eq("active", true)
         .order("sort_order", { ascending: true });
-      return NextResponse.json({
-        items: (data || []).map(mapCategoryRow),
-        source: "supabase",
-      });
+      return NextResponse.json(
+        {
+          items: (data || []).map(mapCategoryRow),
+          source: "supabase",
+        },
+        {
+          headers: {
+            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          },
+        }
+      );
     }
 
     const demoCategories: CategoryDocument[] = CATEGORIES.map((c, idx) => ({

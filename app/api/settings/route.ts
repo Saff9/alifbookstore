@@ -12,10 +12,17 @@ export async function GET() {
         .select("*")
         .eq("id", "store")
         .maybeSingle();
-      return NextResponse.json({
-        settings: mapSettingsRow(data),
-        source: "supabase",
-      });
+      return NextResponse.json(
+        {
+          settings: mapSettingsRow(data),
+          source: "supabase",
+        },
+        {
+          headers: {
+            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          },
+        }
+      );
     }
 
     return NextResponse.json({ settings: DEFAULT_STORE_SETTINGS, source: "demo" });

@@ -40,9 +40,10 @@ function OrderDetailContent({ id }: { id: string }) {
         adminFetch<{ items: TrackingNumberDocument[] }>("/api/admin/tracking?status=Available"),
       ]);
       setOrder(oRes.order);
-      setAvailableTracking(tRes.items);
-      if (tRes.items.length > 0) {
-        setSelectedTracking((prev) => prev || tRes.items[0].trackingNumber);
+      const trackingItems = tRes.items ?? [];
+      setAvailableTracking(trackingItems);
+      if (trackingItems.length > 0) {
+        setSelectedTracking((prev) => prev || trackingItems[0].trackingNumber);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load order.");
@@ -286,16 +287,9 @@ function OrderDetailContent({ id }: { id: string }) {
               order.paymentStatus === "Verified" && order.orderStatus !== "Cancelled" ? (
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-zinc-700 block">
-                    Select Available India Post Number
+                    India Post Tracking Number
                   </label>
-                  {availableTracking.length === 0 ? (
-                    <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-xl">
-                      No available tracking numbers.{" "}
-                      <Link href="/admin/tracking" className="underline font-bold">
-                        Upload CSV
-                      </Link>
-                    </p>
-                  ) : (
+                  {availableTracking.length > 0 ? (
                     <>
                       <select
                         value={selectedTracking}
@@ -322,6 +316,42 @@ function OrderDetailContent({ id }: { id: string }) {
                         <span>Assign Tracking Number</span>
                       </button>
                     </>
+                  ) : (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        placeholder="Enter tracking # (optional)"
+                        value={selectedTracking}
+                        onChange={(e) => setSelectedTracking(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs bg-white font-mono uppercase"
+                      />
+                      <button
+                        type="button"
+                        disabled={acting}
+                        onClick={async () => {
+                          setActing(true);
+                          setError(null);
+                          try {
+                            await adminFetch(`/api/admin/orders/${order.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify({
+                                trackingNumber: selectedTracking.trim() || undefined,
+                                orderStatus: "Dispatched",
+                              }),
+                            });
+                            await load();
+                          } catch (err: unknown) {
+                            setError(err instanceof Error ? err.message : "Failed to dispatch order.");
+                          } finally {
+                            setActing(false);
+                          }
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Truck className="w-4 h-4" />
+                        <span>Save Tracking &amp; Mark Dispatched</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (

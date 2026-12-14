@@ -1,33 +1,33 @@
 "use client";
 
-import React, { useState, useMemo, Suspense } from "react";
+import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
-  ShieldCheck,
   Truck,
-  Smartphone,
   MessageCircle,
-  QrCode,
   Minus,
   Plus,
+  Copy,
+  Check,
+  Smartphone,
 } from "lucide-react";
 import {
-  BOOKS,
   DELIVERY_LABEL,
   buildCartWhatsAppMessage,
   buildWhatsAppUrl,
   formatINR,
 } from "@/lib/books";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/store-helpers";
+import { StoreSettingsDocument } from "@/lib/types";
 import { useStore } from "@/components/StoreProvider";
+import BookCover from "@/components/BookCover";
 
 function CheckoutContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const directId = searchParams.get("direct") || undefined;
   const initialDirectQty = Math.max(1, parseInt(searchParams.get("qty") || "1", 10) || 1);
@@ -35,18 +35,12 @@ function CheckoutContent() {
   const { hydrated, cartSummary, couponCode, clearCart, findBook } = useStore();
   const [directQty, setDirectQty] = useState<number>(initialDirectQty);
 
-  const [openStep, setOpenStep] = useState<1 | 2 | 3>(1);
-  const [completedSteps, setCompletedSteps] = useState<{ 1: boolean; 2: boolean }>({
-    1: false,
-    2: false,
-  });
-  const [submitting, setSubmitting] = useState(false);
+  const [settings, setSettings] = useState<StoreSettingsDocument>(DEFAULT_STORE_SETTINGS);
+  const [openStep, setOpenStep] = useState<1 | 2>(1);
+  const [step1Done, setStep1Done] = useState(false);
+  const [sentOrderUrl, setSentOrderUrl] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [clientRequestId] = useState(() =>
-    typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  );
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -57,6 +51,15 @@ function CheckoutContent() {
     pincode: "",
     address: "",
   });
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.settings) setSettings(d.settings);
+      })
+      .catch(() => {});
+  }, []);
 
   const isDirectBuy = Boolean(directId);
   const directBook = useMemo(() => (directId ? findBook(directId) || null : null), [directId, findBook]);
@@ -94,11 +97,22 @@ function CheckoutContent() {
     };
   }, [isDirectBuy, cartSummary, activeItems]);
 
+  const upiDeepLink = useMemo(() => {
+    const params = new URLSearchParams({
+      pa: settings.upiId,
+      pn: settings.upiPayeeName,
+      am: String(totals.grandTotal),
+      cu: "INR",
+      tn: "Alif Bookstore Order",
+    });
+    return `upi://pay?${params.toString()}`;
+  }, [settings.upiId, settings.upiPayeeName, totals.grandTotal]);
+
   const whatsappCheckoutUrl = useMemo(() => {
-    const msg = buildCartWhatsAppMessage({
+    const baseMsg = buildCartWhatsAppMessage({
       items: activeItems,
       subtotal: totals.subtotal,
-      couponCode,
+      couponCode: isDirectBuy ? null : couponCode,
       couponDiscount: totals.couponDiscount,
       shippingFee: totals.shippingFee,
       grandTotal: totals.grandTotal,
@@ -107,11 +121,13 @@ function CheckoutContent() {
         mobile: formData.mobile.trim(),
         city: `${formData.city.trim()}, ${formData.state.trim()} ${formData.pincode.trim()}`.trim(),
         address: formData.address.trim(),
-        paymentMethod: "UPI",
+        paymentMethod: "UPI / Bank Transfer (Screenshot attached in WhatsApp)",
       },
     });
-    return buildWhatsAppUrl(msg);
-  }, [activeItems, totals, couponCode, formData]);
+    return buildWhatsAppUrl(
+      `${baseMsg}\n\nPlease find my UPI payment screenshot attached below.`
+    );
+  }, [activeItems, totals, isDirectBuy, couponCode, formData]);
 
   const validateStep1 = () => {
     if (!formData.name.trim() || formData.name.trim().length < 2) {
@@ -140,62 +156,50 @@ function CheckoutContent() {
 
   const handleContinueStep1 = () => {
     if (!validateStep1()) return;
-    setCompletedSteps((p) => ({ ...p, 1: true }));
+    setStep1Done(true);
     setOpenStep(2);
   };
 
-  const handleContinueStep2 = () => {
-    setErrorText(null);
-    setCompletedSteps((p) => ({ ...p, 2: true }));
-    setOpenStep(3);
+  const handleCopyUpi = async () => {
+    const text = settings.upiId;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 1800);
+    } catch {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, text.length);
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        setCopiedUpi(true);
+        setTimeout(() => setCopiedUpi(false), 1800);
+      } catch {
+        setErrorText(`Copy UPI ID manually: ${text}`);
+      }
+    }
   };
 
-  const handleConfirmOrder = async () => {
+  const handleSendWhatsAppOrder = () => {
     if (!validateStep1()) {
       setOpenStep(1);
       return;
     }
-    setSubmitting(true);
-    setErrorText(null);
-    try {
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientRequestId,
-          customer: {
-            name: formData.name.trim(),
-            phone: formData.mobile.trim(),
-            email: formData.email.trim(),
-            address: formData.address.trim(),
-            city: formData.city.trim(),
-            state: formData.state.trim(),
-            pincode: formData.pincode.trim(),
-          },
-          items: activeItems.map((i) => ({ bookId: i.book.id, qty: i.qty })),
-          couponCode: isDirectBuy ? null : couponCode,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorText(data.error || "Unable to place order. Please try again.");
-        setSubmitting(false);
-        return;
-      }
-
-      if (!isDirectBuy && cartSummary.items.length > 0) {
-        clearCart();
-      }
-
-      router.push(
-        `/order-confirmation/${encodeURIComponent(data.order.orderNumber)}?token=${encodeURIComponent(
-          data.order.accessToken
-        )}`
-      );
-    } catch {
-      setErrorText("Network error while placing order. Please try again.");
-      setSubmitting(false);
+    const url = whatsappCheckoutUrl;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setSentOrderUrl(url);
+    if (!isDirectBuy && cartSummary.items.length > 0) {
+      clearCart();
     }
   };
 
@@ -222,11 +226,39 @@ function CheckoutContent() {
           Guest Checkout
         </h1>
         <p className="text-sm text-zinc-500 mt-1">
-          {DELIVERY_LABEL} · Reserve your books and pay via UPI QR.
+          {DELIVERY_LABEL} · Enter your details, pay via UPI, and send your screenshot on WhatsApp.
         </p>
       </div>
 
-      {activeItems.length === 0 ? (
+      {sentOrderUrl ? (
+        <div className="bg-white border border-[#E7DFC8] rounded-[5px] p-8 sm:p-10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl font-bold text-zinc-900">Your WhatsApp Order Is Ready</h2>
+          <p className="text-sm text-zinc-600 max-w-md mx-auto">
+            Your shipping details and selected books are ready in WhatsApp. Please attach your UPI
+            payment screenshot directly in the WhatsApp chat to confirm your order.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <a
+              href={sentOrderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-[5px] bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Open WhatsApp Again</span>
+            </a>
+            <Link
+              href="/catalogue"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-[5px] bg-[#CD9C1D] hover:bg-[#b88a16] text-zinc-950 text-xs sm:text-sm font-bold transition"
+            >
+              <span>View Catalogue</span>
+            </Link>
+          </div>
+        </div>
+      ) : activeItems.length === 0 ? (
         <div className="bg-white border border-zinc-200 rounded-3xl p-12 text-center space-y-4">
           <h2 className="text-xl font-bold text-zinc-900">No items ready for checkout</h2>
           <p className="text-sm text-zinc-500">
@@ -234,14 +266,14 @@ function CheckoutContent() {
           </p>
           <Link
             href="/catalogue"
-            className="inline-block px-6 py-3 rounded-xl bg-zinc-900 text-white text-sm font-bold"
+            className="inline-block px-6 py-3 rounded-[5px] bg-[#CD9C1D] hover:bg-[#b88a16] text-zinc-950 text-sm font-bold transition"
           >
-            Browse Books
+            View Catalogue
           </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Smooth Accordion Steps */}
+          {/* Left: 2-Step Checkout */}
           <div className="lg:col-span-7 space-y-4">
             {errorText && (
               <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
@@ -264,7 +296,7 @@ function CheckoutContent() {
                     <div className="font-bold text-sm sm:text-base text-zinc-900">
                       Shipping &amp; Contact Details
                     </div>
-                    {completedSteps[1] && openStep !== 1 && (
+                    {step1Done && openStep !== 1 && (
                       <div className="text-xs text-zinc-500 truncate max-w-xs sm:max-w-md">
                         {formData.name} · {formData.city} ({formData.pincode})
                       </div>
@@ -272,7 +304,7 @@ function CheckoutContent() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {completedSteps[1] && <CheckCircle2 className="w-4 h-4 text-emerald-700" />}
+                  {step1Done && <CheckCircle2 className="w-4 h-4 text-emerald-700" />}
                   <ChevronDown
                     className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${
                       openStep === 1 ? "rotate-180" : ""
@@ -298,7 +330,7 @@ function CheckoutContent() {
                           </label>
                           <input
                             type="text"
-                            placeholder="e.g. Imtiyaz Ahmad"
+                            placeholder="Enter your full name"
                             value={formData.name}
                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
@@ -311,7 +343,7 @@ function CheckoutContent() {
                           <input
                             type="tel"
                             maxLength={10}
-                            placeholder="9876543210"
+                            placeholder="10-digit mobile number"
                             value={formData.mobile}
                             onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 tabular-nums"
@@ -328,7 +360,7 @@ function CheckoutContent() {
                             type="text"
                             value={formData.city}
                             onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                            placeholder="e.g. Anantnag"
+                            placeholder="Enter your city"
                             className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
                           />
                         </div>
@@ -340,7 +372,7 @@ function CheckoutContent() {
                             type="text"
                             value={formData.state}
                             onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                            placeholder="e.g. J&K"
+                            placeholder="Enter your state"
                             className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
                           />
                         </div>
@@ -353,7 +385,7 @@ function CheckoutContent() {
                             maxLength={6}
                             value={formData.pincode}
                             onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
-                            placeholder="192101"
+                            placeholder="6-digit PIN code"
                             className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 tabular-nums"
                           />
                         </div>
@@ -367,7 +399,7 @@ function CheckoutContent() {
                           type="email"
                           value={formData.email}
                           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                          placeholder="reader@example.com"
+                          placeholder="you@example.com"
                           className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
                         />
                       </div>
@@ -380,7 +412,7 @@ function CheckoutContent() {
                           rows={2}
                           value={formData.address}
                           onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                          placeholder="House No, Street / Mohalla, Landmark"
+                          placeholder="House no., street, locality, landmark"
                           className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
                         />
                       </div>
@@ -388,9 +420,9 @@ function CheckoutContent() {
                       <button
                         type="button"
                         onClick={handleContinueStep1}
-                        className="px-6 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
+                        className="px-6 py-3 rounded-[5px] bg-[#CD9C1D] hover:bg-[#b88a16] text-zinc-950 text-xs font-bold transition cursor-pointer"
                       >
-                        Continue to Payment Method
+                        Continue to Payment &amp; WhatsApp
                       </button>
                     </div>
                   </motion.div>
@@ -398,34 +430,26 @@ function CheckoutContent() {
               </AnimatePresence>
             </div>
 
-            {/* Step 2: Payment Method (Manual UPI) */}
+            {/* Step 2: UPI Payment & Send on WhatsApp */}
             <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
               <button
                 type="button"
-                onClick={() => setOpenStep(openStep === 2 ? 3 : 2)}
+                onClick={() => setOpenStep(2)}
                 className="w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer hover:bg-zinc-50 transition"
               >
                 <div className="flex items-center gap-3">
                   <span className="w-7 h-7 rounded-full bg-zinc-900 text-white text-xs font-bold flex items-center justify-center tabular-nums">
                     2
                   </span>
-                  <div>
-                    <div className="font-bold text-sm sm:text-base text-zinc-900">
-                      Payment Method: UPI QR
-                    </div>
-                    {completedSteps[2] && openStep !== 2 && (
-                      <div className="text-xs text-zinc-500">Manual UPI Verification</div>
-                    )}
+                  <div className="font-bold text-sm sm:text-base text-zinc-900">
+                    Pay via UPI &amp; Send Order on WhatsApp
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {completedSteps[2] && <CheckCircle2 className="w-4 h-4 text-emerald-700" />}
-                  <ChevronDown
-                    className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${
-                      openStep === 2 ? "rotate-180" : ""
-                    }`}
-                  />
-                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${
+                    openStep === 2 ? "rotate-180" : ""
+                  }`}
+                />
               </button>
 
               <AnimatePresence initial={false}>
@@ -438,64 +462,58 @@ function CheckoutContent() {
                     className="overflow-hidden border-t border-zinc-100"
                   >
                     <div className="p-5 space-y-4">
-                      <div className="p-4 rounded-xl bg-zinc-900 text-white space-y-2">
-                        <div className="flex items-center gap-2 text-sm font-bold">
-                          <QrCode className="w-4 h-4" />
-                          <span>UPI QR Payment (GPay / PhonePe / Paytm / BHIM)</span>
+                      <div className="bg-[#F6F3EB] border border-[#E7DFC8] rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+                        <div className="sm:col-span-5 flex justify-center">
+                          <img
+                            src={settings.upiQrImageUrl || "/upi-qr.png"}
+                            alt="Alif Bookstore PhonePe UPI QR"
+                            className="w-52 sm:w-56 max-h-72 object-contain bg-black p-1.5 rounded-xl border border-[#E7DFC8] shadow-sm"
+                          />
                         </div>
-                        <p className="text-xs text-zinc-300 leading-relaxed">
-                          After placing your order, we will reserve your books and display our
-                          business UPI QR code and exact payable amount. Send the payment screenshot
-                          with your Order Number on WhatsApp for manual verification.
-                        </p>
+
+                        <div className="sm:col-span-7 space-y-3 text-xs">
+                          <div>
+                            <span className="text-zinc-500 block">Amount Payable</span>
+                            <span className="text-lg font-black text-zinc-950 tabular-nums">
+                              {formatINR(totals.grandTotal)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-zinc-500 block">UPI ID ({settings.upiPayeeName})</span>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <code className="px-2.5 py-1 bg-white border border-[#E7DFC8] rounded text-xs font-bold text-zinc-900">
+                                {settings.upiId}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={handleCopyUpi}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] border border-zinc-300 bg-white hover:bg-zinc-100 text-[11px] font-semibold cursor-pointer"
+                              >
+                                {copiedUpi ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-emerald-700" />
+                                    <span>Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                          <a
+                            href={upiDeepLink}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-bold transition"
+                          >
+                            <Smartphone className="w-3.5 h-3.5 text-[#CD9C1D]" />
+                            <span>Pay via UPI App (GPay / PhonePe / Paytm)</span>
+                          </a>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleContinueStep2}
-                        className="px-6 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
-                      >
-                        Review Order
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Step 3: Order Review & Confirm */}
-            <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setOpenStep(3)}
-                className="w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer hover:bg-zinc-50 transition"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-zinc-900 text-white text-xs font-bold flex items-center justify-center tabular-nums">
-                    3
-                  </span>
-                  <div className="font-bold text-sm sm:text-base text-zinc-900">
-                    Review Items &amp; Place Order
-                  </div>
-                </div>
-                <ChevronDown
-                  className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${
-                    openStep === 3 ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              <AnimatePresence initial={false}>
-                {openStep === 3 && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.24 }}
-                    className="overflow-hidden border-t border-zinc-100"
-                  >
-                    <div className="p-5 space-y-4">
-                      <div className="space-y-3">
+                      <div className="space-y-2.5 pt-1">
                         {activeItems.map(({ book, qty }) => (
                           <div
                             key={book.id}
@@ -503,12 +521,12 @@ function CheckoutContent() {
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="relative w-12 h-14 rounded-lg overflow-hidden bg-zinc-100 border border-zinc-200 shrink-0">
-                                <Image
-                                  src={book.coverImage}
-                                  alt={book.title}
-                                  fill
+                                <BookCover
+                                  title={book.title}
+                                  author={book.author}
+                                  coverUrl={book.coverImage}
+                                  sizes="48px"
                                   className="object-cover"
-                                  referrerPolicy="no-referrer"
                                 />
                               </div>
                               <div className="min-w-0">
@@ -525,31 +543,19 @@ function CheckoutContent() {
                         ))}
                       </div>
 
-                      <div className="space-y-2.5">
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={handleConfirmOrder}
-                          className="w-full py-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-400 active:scale-[0.99] text-white font-bold text-sm sm:text-base transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <ShieldCheck className="w-5 h-5" />
-                          <span>
-                            {submitting
-                              ? "Reserving Stock & Placing Order..."
-                              : `Place Order & Pay via UPI · ${formatINR(totals.grandTotal)}`}
-                          </span>
-                        </button>
+                      <p className="text-xs text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-xl p-3">
+                        After paying via UPI, click below to open WhatsApp with your order details
+                        and attach your payment screenshot directly in the chat.
+                      </p>
 
-                        <a
-                          href={whatsappCheckoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-full py-3.5 rounded-xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-sm transition flex items-center justify-center gap-2"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          <span>Inquire on WhatsApp</span>
-                        </a>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSendWhatsAppOrder}
+                        className="w-full py-4 rounded-[5px] bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold text-sm sm:text-base transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <MessageCircle className="w-5 h-5" />
+                        <span>Send Order &amp; Screenshot on WhatsApp · {formatINR(totals.grandTotal)}</span>
+                      </button>
                     </div>
                   </motion.div>
                 )}
@@ -636,8 +642,8 @@ function CheckoutContent() {
             </div>
 
             <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-xs text-zinc-700 flex items-center gap-2.5">
-              <Smartphone className="w-4 h-4 shrink-0 text-zinc-800" />
-              <span>Manual UPI verification · Final price verified by server.</span>
+              <MessageCircle className="w-4 h-4 shrink-0 text-emerald-700" />
+              <span>Pay via UPI &amp; attach your screenshot directly in WhatsApp.</span>
             </div>
           </div>
         </div>

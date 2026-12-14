@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import BookCover from "@/components/BookCover";
 import {
   ArrowLeft,
   Trash2,
@@ -137,12 +137,12 @@ export default function CartPage() {
                   href={`/book?id=${book.id}`}
                   className="relative w-20 h-26 rounded-xl overflow-hidden bg-zinc-100 border border-zinc-200 shrink-0"
                 >
-                  <Image
-                    src={book.coverImage}
-                    alt={book.title}
-                    fill
+                  <BookCover
+                    title={book.title}
+                    author={book.author}
+                    coverUrl={book.coverImage}
+                    sizes="80px"
                     className="object-cover"
-                    referrerPolicy="no-referrer"
                   />
                 </Link>
 

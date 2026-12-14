@@ -1,6 +1,14 @@
 import React from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, ShieldCheck, Truck } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "About Us",
+  description:
+    "Learn about Alif Bookstore in Achabal, Anantnag, delivering authentic Islamic books in Roman, Urdu, and English across India.",
+  alternates: { canonical: "/about" },
+};
 
 export default function AboutPage() {
   return (

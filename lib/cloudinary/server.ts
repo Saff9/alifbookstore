@@ -34,7 +34,7 @@ export async function uploadImageToCloudinary(params: {
       {
         folder: `alif-bookstore/${params.folder}`,
         resource_type: "image",
-        transformation: [{ quality: "auto", fetch_format: "auto" }],
+        transformation: [{ quality: "auto:good", fetch_format: "auto" }],
       },
       (error, result) => {
         if (error || !result?.secure_url) {
@@ -47,4 +47,30 @@ export async function uploadImageToCloudinary(params: {
 
     uploadStream.end(params.buffer);
   });
+}
+
+function extractCloudinaryPublicId(url: string): string | null {
+  if (!url || !url.includes("res.cloudinary.com")) return null;
+  const match = url.match(/\/image\/upload\/(?:v\d+\/)?(.+?)(?:\.[a-zA-Z0-9]+)?(?:\?.*)?$/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+export async function deleteCloudinaryImagesByUrls(urls: Array<string | null | undefined>): Promise<void> {
+  if (!isCloudinaryConfigured()) return;
+
+  const publicIds = Array.from(
+    new Set(
+      urls
+        .filter((u): u is string => typeof u === "string" && u.length > 0)
+        .map(extractCloudinaryPublicId)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+
+  if (publicIds.length === 0) return;
+
+  configureCloudinary();
+  await Promise.allSettled(
+    publicIds.map((id) => cloudinary.uploader.destroy(id, { resource_type: "image" }))
+  );
 }

@@ -19,7 +19,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCartShopping, faTruckFast } from "@fortawesome/free-solid-svg-icons";
+import { faCartShopping } from "@fortawesome/free-solid-svg-icons";
 import {
   DELIVERY_LABEL,
   buildCartWhatsAppMessage,
@@ -97,43 +97,64 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
       {/* Top Sticky Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E7DFC8]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 sm:h-24 flex items-center justify-between relative gap-3">
-          {/* Left: Hamburger Menu Button (hidden when full-width search is open) */}
+          {/* Left / Desktop Brand + Nav (hidden when full-width search is open) */}
           {!searchOpen && (
-            <div className="flex items-center gap-2 z-10 shrink-0">
+            <div className="flex items-center gap-4 lg:gap-8 z-10 shrink-0">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
                 aria-expanded={drawerOpen}
-                className="h-10 w-10 p-0 sm:h-11 sm:w-auto sm:px-4 rounded-[5px] border border-zinc-200 bg-white hover:bg-zinc-100 active:scale-95 transition flex items-center justify-center gap-2 text-zinc-800 cursor-pointer shrink-0"
+                className="lg:hidden h-10 w-10 p-0 sm:h-11 sm:w-auto sm:px-4 rounded-[5px] border border-zinc-200 bg-white hover:bg-zinc-100 active:scale-95 transition flex items-center justify-center gap-2 text-zinc-800 cursor-pointer shrink-0"
               >
                 <Menu className="w-5 h-5" />
                 <span className="hidden md:inline text-sm font-semibold">Menu</span>
               </button>
-            </div>
-          )}
 
-          {/* Center: Bold Business Name (hidden when search expands) */}
-          {!searchOpen && (
-            <div className="absolute left-1/2 -translate-x-1/2 text-center pointer-events-auto">
-              <Link href="/" className="inline-flex items-center gap-3 group">
-                <Image
-                  src="/logo.svg"
-                  alt="Alif Bookstore logo"
-                  width={68}
-                  height={68}
-                  className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
-                  priority
-                />
-                <div className="hidden sm:block text-left">
-                  <span className="block text-xl font-black tracking-tight text-zinc-950 uppercase leading-none">
-                    Alif Bookstore
-                  </span>
-                  <span className="block text-[10px] font-bold tracking-[0.18em] text-[#CD9C1D] uppercase mt-1">
-                    Curated Islamic Books
-                  </span>
-                </div>
-              </Link>
+              <div className="absolute left-1/2 -translate-x-1/2 lg:static lg:translate-x-0 text-center pointer-events-auto">
+                <Link href="/" className="inline-flex items-center gap-3 group">
+                  <Image
+                    src="/logo.svg"
+                    alt="Alif Bookstore logo"
+                    width={68}
+                    height={68}
+                    className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
+                    priority
+                  />
+                  <div className="hidden sm:block text-left">
+                    <span className="block text-xl font-black tracking-tight text-zinc-950 uppercase leading-none">
+                      Alif Bookstore
+                    </span>
+                    <span className="block text-[10px] font-bold tracking-[0.18em] text-[#CD9C1D] uppercase mt-1">
+                      Curated Islamic Books
+                    </span>
+                  </div>
+                </Link>
+              </div>
+
+              <nav
+                aria-label="Primary Navigation"
+                className="hidden lg:flex items-center gap-8 lg:absolute lg:left-1/2 lg:-translate-x-1/2"
+              >
+                {[
+                  { label: "Home", href: "/" },
+                  { label: "Catalogue", href: "/catalogue" },
+                  { label: "About", href: "/about" },
+                  { label: "Contact", href: "/contact" },
+                ].map((navItem) => (
+                  <Link
+                    key={navItem.href}
+                    href={navItem.href}
+                    className={`relative py-1 text-sm font-extrabold uppercase tracking-wide transition-colors duration-200 after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#CD9C1D] after:transition-all after:duration-200 ${
+                      pathname === navItem.href
+                        ? "text-[#CD9C1D] after:w-full"
+                        : "text-zinc-800 hover:text-[#CD9C1D] after:w-0 hover:after:w-full"
+                    }`}
+                  >
+                    {navItem.label}
+                  </Link>
+                ))}
+              </nav>
             </div>
           )}
 
@@ -308,7 +329,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
             </p>
           </div>
 
-          <div>
+          <nav aria-label="Footer Navigation">
             <h4 className="text-white font-semibold mb-3 text-xs tracking-wider uppercase">
               Browse &amp; Account
             </h4>
@@ -344,7 +365,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
                 </Link>
               </li>
             </ul>
-          </div>
+          </nav>
 
           <div>
             <h4 className="text-white font-semibold mb-3 text-xs tracking-wider uppercase">
@@ -373,7 +394,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
                 href="https://www.facebook.com/share/1Bd5kxAAeB/"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Facebook"
+                aria-label="Facebook Page 1"
                 title="Facebook"
                 className="w-9 h-9 inline-flex items-center justify-center hover:scale-105 transition"
               >
@@ -385,10 +406,22 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
                   className="w-9 h-9 object-contain"
                 />
               </a>
-            </div>
-            <div className="inline-flex items-center gap-2.5 text-sm font-bold text-[#CD9C1D] bg-[#CD9C1D]/15 border border-[#CD9C1D]/50 rounded-[5px] px-3.5 py-2 mt-1">
-              <FontAwesomeIcon icon={faTruckFast} className="w-5 h-5 text-[#CD9C1D] shrink-0" />
-              <span>Free Shipping on Orders ₹500+</span>
+              <a
+                href="https://www.facebook.com/share/1EB74rsCof/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Page 2"
+                title="Facebook (Page 2)"
+                className="w-9 h-9 inline-flex items-center justify-center hover:scale-105 transition"
+              >
+                <Image
+                  src="/icons/facebook.png"
+                  alt="Facebook"
+                  width={36}
+                  height={36}
+                  className="w-9 h-9 object-contain"
+                />
+              </a>
             </div>
           </div>
 
@@ -476,13 +509,13 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
           <span>
             &copy; {new Date().getFullYear()} Alif Bookstore. All rights reserved.
           </span>
-          <span className="px-3 py-1.5 rounded-[5px] border border-zinc-700 bg-zinc-900/80 text-zinc-300 font-medium">
+          <span className="text-[11px] text-zinc-400">
             Powered by{" "}
             <a
               href="https://owaisdar.vercel.app/"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-white underline underline-offset-4 decoration-[#CD9C1D] hover:text-[#CD9C1D] transition"
+              className="font-semibold text-zinc-200 hover:text-[#CD9C1D] transition"
             >
               Owais Dar
             </a>{" "}
@@ -491,7 +524,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
               href="https://imtiyazkumar.vercel.app/"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-white underline underline-offset-4 decoration-[#CD9C1D] hover:text-[#CD9C1D] transition"
+              className="font-semibold text-zinc-200 hover:text-[#CD9C1D] transition"
             >
               Imtiyaz Kumar
             </a>

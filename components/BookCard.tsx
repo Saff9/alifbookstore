@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Star } from "lucide-react";
@@ -9,6 +8,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCartShopping } from "@fortawesome/free-solid-svg-icons";
 import { Book, formatINR } from "@/lib/books";
 import { useStore } from "@/components/StoreProvider";
+import BookCover from "@/components/BookCover";
 
 export default function BookCard({ book }: { book: Book }) {
   const router = useRouter();
@@ -26,17 +26,16 @@ export default function BookCard({ book }: { book: Book }) {
   };
 
   return (
-    <article className="h-full w-full bg-white border border-[#E7DFC8] rounded-[3px] overflow-hidden flex flex-col justify-between hover:border-[#CD9C1D] hover:shadow-md transition-all duration-[3000ms] ease-in-out group">
+    <article className="h-full w-full bg-white border border-[#E7DFC8] rounded-[3px] overflow-hidden flex flex-col justify-between hover:border-[#CD9C1D] hover:shadow-md transition-all duration-300 ease-out group">
       {/* Top Media Block: Square, full-bleed */}
       <div className="relative aspect-square w-full overflow-hidden bg-white shrink-0">
         <Link href={`/book?id=${book.id}`} className="block w-full h-full">
-          <Image
-            src={book.coverImage}
-            alt={book.title}
-            fill
+          <BookCover
+            title={book.title}
+            author={book.author}
+            coverUrl={book.coverImage}
             sizes="(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 24vw"
-            className="object-cover group-hover:scale-[1.04] transition-transform duration-[3000ms] ease-in-out"
-            referrerPolicy="no-referrer"
+            className="object-cover group-hover:scale-[1.04] transition-transform duration-300 ease-out"
           />
         </Link>
 
@@ -86,10 +85,10 @@ export default function BookCard({ book }: { book: Book }) {
             <button
               type="button"
               onClick={handleAdd}
-              className={`h-10 w-full px-2 rounded-[5px] border text-[11px] sm:text-xs font-bold transition-all duration-[3000ms] ease-in-out flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] ${
+              className={`h-10 w-full px-2 rounded-[5px] border text-[11px] sm:text-xs font-bold transition-all duration-200 ease-out flex items-center justify-center gap-1.5 cursor-pointer active:translate-y-0 active:scale-[0.98] ${
                 justAdded
                   ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                  : "border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-200"
+                  : "border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-900 hover:text-white hover:-translate-y-0.5 hover:shadow-md"
               }`}
             >
               {justAdded ? (
@@ -108,7 +107,7 @@ export default function BookCard({ book }: { book: Book }) {
             <button
               type="button"
               onClick={handleBuyNow}
-              className="h-10 w-full px-2 rounded-[5px] bg-[#CD9C1D] hover:bg-[#b88a16] active:scale-[0.98] text-[11px] sm:text-xs font-bold text-zinc-950 transition-all duration-[3000ms] ease-in-out flex items-center justify-center cursor-pointer"
+              className="h-10 w-full px-2 rounded-[5px] bg-[#CD9C1D] hover:bg-[#b88a16] hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(205,156,29,0.35)] active:translate-y-0 active:scale-[0.98] text-[11px] sm:text-xs font-bold text-zinc-950 transition-all duration-200 ease-out flex items-center justify-center cursor-pointer"
             >
               Buy Now
             </button>

@@ -11,7 +11,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsDocument = {
   address: "Achabal, Anantnag, Jammu & Kashmir",
   upiId: "alifbookstore@upi",
   upiPayeeName: "Seerat Hamid",
-  upiQrImageUrl: "",
+  upiQrImageUrl: "/upi-qr.png",
   shippingFee: 49,
   freeShippingThreshold: 500,
   lowStockThreshold: 5,
@@ -172,4 +172,43 @@ export function buildTrackingWhatsAppMessage(params: {
     ``,
     `JazakAllahu Khayran for shopping with us!`,
   ].join("\n");
+}
+
+export function matchesBookSearchQuery(
+  book: {
+    title: string;
+    subtitle?: string;
+    arabicTitle?: string;
+    author: string;
+    translator?: string;
+    publisher?: string;
+    category: string;
+    language?: string;
+    binding?: string;
+    isbn?: string;
+    sku?: string;
+    description?: string;
+  },
+  query: string
+): boolean {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = [
+    book.title,
+    book.subtitle,
+    book.arabicTitle,
+    book.author,
+    book.translator,
+    book.publisher,
+    book.category,
+    book.language,
+    book.binding,
+    book.isbn,
+    book.sku,
+    book.description,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
 }

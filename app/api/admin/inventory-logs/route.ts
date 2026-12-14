@@ -14,15 +14,15 @@ export async function GET(req: NextRequest) {
     const { data, error } = await supabase
       .from("inventory_logs")
       .select("*")
-      .order("timestamp", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(limitParam);
 
     if (error) {
       throw new Error(error.message);
     }
 
-    const logs = (data ?? []).map(mapInventoryLogRow);
-    return NextResponse.json({ logs });
+    const items = (data ?? []).map(mapInventoryLogRow);
+    return NextResponse.json({ items });
   } catch (error) {
     return handleAdminApiError(error, "Failed to fetch inventory logs.");
   }
