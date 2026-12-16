@@ -10,6 +10,7 @@ import { bookDocumentToBook } from "@/lib/store-helpers";
 import { BookDocument } from "@/lib/types";
 import { useStore } from "@/components/StoreProvider";
 import BookCard from "@/components/BookCard";
+import ShareButton from "@/components/ShareButton";
 
 function CatalogInner({
   initialCat,
@@ -95,9 +96,19 @@ function CatalogInner({
               : "Book Catalogue"}
           </h1>
         </div>
-        <span className="text-xs font-semibold text-zinc-500 tabular-nums">
-          {totalCount} {totalCount === 1 ? "edition" : "editions"}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold text-zinc-500 tabular-nums">
+            {totalCount} {totalCount === 1 ? "edition" : "editions"}
+          </span>
+          <ShareButton
+            title={
+              initialCat !== "All"
+                ? `${initialCat} | Alif Bookstore`
+                : "Book Catalogue | Alif Bookstore"
+            }
+            label="Share Page"
+          />
+        </div>
       </div>
 
       {categories.length > 0 && (

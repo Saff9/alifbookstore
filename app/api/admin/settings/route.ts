@@ -7,6 +7,7 @@ import {
 } from "@/lib/supabase/auth-server";
 import { mapSettingsRow } from "@/lib/services/supabase-mappers";
 import { handleAdminApiError } from "@/lib/server/api-response";
+import { deleteCloudinaryImagesByUrls } from "@/lib/cloudinary/server";
 
 export async function GET(req: NextRequest) {
   try {
@@ -88,6 +89,12 @@ export async function PUT(req: NextRequest) {
     };
 
     const supabase = getSupabaseAdmin();
+    const { data: existingSettings } = await supabase
+      .from("settings")
+      .select("upi_qr_image_url")
+      .eq("id", "store")
+      .maybeSingle();
+
     const { data, error } = await supabase
       .from("settings")
       .upsert(payload, { onConflict: "id" })
@@ -96,6 +103,13 @@ export async function PUT(req: NextRequest) {
 
     if (error) {
       throw new Error(error.message);
+    }
+
+    if (
+      existingSettings?.upi_qr_image_url &&
+      existingSettings.upi_qr_image_url !== payload.upi_qr_image_url
+    ) {
+      await deleteCloudinaryImagesByUrls([existingSettings.upi_qr_image_url]);
     }
 
     await logSupabaseAdminActivity({

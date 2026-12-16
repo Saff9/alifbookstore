@@ -86,6 +86,15 @@ export async function PATCH(
     if (error) throw error;
     const updatedBook = mapBookRow(savedRow);
 
+    const nextImageSet = new Set(
+      [updatedBook.coverImage, ...(updatedBook.gallery || [])].filter(Boolean)
+    );
+    const oldImages = [existing.coverImage, ...(existing.gallery || [])].filter(Boolean);
+    const removedImages = oldImages.filter((url) => !nextImageSet.has(url));
+    if (removedImages.length > 0) {
+      await deleteCloudinaryImagesByUrls(removedImages);
+    }
+
     if (stockDelta !== 0) {
       const logType: InventoryLogType =
         body.stockLogType &&

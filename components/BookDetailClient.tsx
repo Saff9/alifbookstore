@@ -25,6 +25,7 @@ import { bookDocumentToBook } from "@/lib/store-helpers";
 import { BookDocument } from "@/lib/types";
 import { useStore } from "@/components/StoreProvider";
 import BookCard from "@/components/BookCard";
+import ShareButton from "@/components/ShareButton";
 
 function BookDetailInner({ book }: { book: Book }) {
   const router = useRouter();
@@ -205,6 +206,13 @@ function BookDetailInner({ book }: { book: Book }) {
               >
                 Buy Now
               </button>
+              <ShareButton
+                title={`${book.title} | Alif Bookstore`}
+                text={`Check out "${book.title}" by ${book.author} on Alif Bookstore`}
+                url={`https://alifbookstore.in/book?id=${encodeURIComponent(book.id)}`}
+                label="Share This Book"
+                className="h-10 w-full px-4 rounded-[5px] border border-[#E7DFC8] bg-[#F6F3EB] hover:border-[#CD9C1D] text-xs font-bold text-zinc-900 transition flex items-center justify-center gap-2 cursor-pointer"
+              />
             </div>
           </div>
 

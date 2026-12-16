@@ -45,6 +45,7 @@ export interface CouponRule {
 }
 
 export const CATEGORIES: CategoryMeta[] = [
+  { name: "Quran", subtitle: "The Holy Quran & Translations", icon: "BookOpen", count: 0 },
   { name: "Tafsir", subtitle: "Qur'anic Exegesis", icon: "BookOpen", count: 4 },
   { name: "Hadith", subtitle: "Prophetic Traditions", icon: "ScrollText", count: 4 },
   { name: "Seerah", subtitle: "History & Biography", icon: "Compass", count: 3 },
